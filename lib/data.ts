@@ -1,11 +1,11 @@
 // lib/data.ts  — lecturas públicas cacheadas (Data Cache de Next).
-// Se invalidan con revalidateTag('plants' | 'site-settings') desde los Server Actions.
+// Se invalidan con revalidateTag('plants' | 'categories' | 'site-settings') desde los Server Actions.
 import { unstable_cache } from 'next/cache'
 import { REVALIDATE_SECONDS } from '@/lib/constants'
 import { createPublicClient } from '@/lib/supabase/public'
-import type { Category, Plant, SiteSettings } from '@/lib/types'
+import type { Plant, PlantCategory, SiteSettings } from '@/lib/types'
 
-export function getPlants(category?: Category): Promise<Plant[]> {
+export function getPlants(category?: string): Promise<Plant[]> {
   return unstable_cache(
     async () => {
       const supabase = createPublicClient()
@@ -34,6 +34,24 @@ export function getPlant(id: string): Promise<Plant | null> {
 }
 
 const EMPTY_SETTINGS: SiteSettings = { logo_url: null }
+
+/** Categorías públicas, ordenadas como se muestran en los filtros. */
+export function getCategories(): Promise<PlantCategory[]> {
+  return unstable_cache(
+    async () => {
+      const supabase = createPublicClient()
+      const { data, error } = await supabase
+        .from('categories')
+        .select('slug,label,sort_order')
+        .order('sort_order', { ascending: true })
+        .order('label', { ascending: true })
+      if (error) throw new Error('No se pudieron cargar las categorías')
+      return (data ?? []) as PlantCategory[] // cast justificado: sin tipos generados
+    },
+    ['categories-list'],
+    { revalidate: REVALIDATE_SECONDS, tags: ['categories'] }
+  )()
+}
 
 export async function getSiteSettings(): Promise<SiteSettings> {
   try {

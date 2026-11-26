@@ -7,15 +7,20 @@ import DeleteButton from '@/components/DeleteButton'
 import PriceBlock from '@/components/PriceBlock'
 import StatusToggle from '@/components/StatusToggle'
 import { requireUser } from '@/lib/auth'
-import { CATEGORY_LABELS } from '@/lib/constants'
-import type { Plant } from '@/lib/types'
+import type { Plant, PlantCategory } from '@/lib/types'
+import { plantStock } from '@/lib/utils'
 
 export const metadata = { title: 'Admin | El Jardín de la China', robots: { index: false } }
 
 export default async function AdminPage() {
   const { supabase } = await requireUser()
-  const { data, error } = await supabase.from('plants').select('*').order('created_at', { ascending: false })
+  const [{ data, error }, { data: categoryData }] = await Promise.all([
+    supabase.from('plants').select('*').order('created_at', { ascending: false }),
+    supabase.from('categories').select('slug,label,sort_order'),
+  ])
   const plants = (data ?? []) as Plant[] // cast justificado: sin tipos generados
+  const categories = (categoryData ?? []) as PlantCategory[]
+  const labels = new Map(categories.map((category) => [category.slug, category.label]))
 
   return (
     <>
@@ -41,6 +46,7 @@ export default async function AdminPage() {
                   <th scope="col" className="px-4 py-3">Nombre</th>
                   <th scope="col" className="px-4 py-3">Categoría</th>
                   <th scope="col" className="px-4 py-3">Precio</th>
+                  <th scope="col" className="px-4 py-3 text-center">Stock</th>
                   <th scope="col" className="px-4 py-3">Estado</th>
                   <th scope="col" className="px-4 py-3">Acciones</th>
                 </tr>
@@ -54,9 +60,25 @@ export default async function AdminPage() {
                       </div>
                     </td>
                     <td className="px-4 py-3 font-medium">{p.name}</td>
-                    <td className="px-4 py-3">{CATEGORY_LABELS[p.category]}</td>
+                    <td className="px-4 py-3">{labels.get(p.category) ?? p.category}</td>
                     <td className="px-4 py-3"><PriceBlock plant={p} size="sm" /></td>
-                    <td className="px-4 py-3"><StatusToggle id={p.id} name={p.name} available={p.available} /></td>
+                    <td className="px-4 py-3 text-center">
+                      {plantStock(p) <= 0 ? (
+                        <span className="inline-flex items-center justify-center whitespace-nowrap rounded-full bg-red-100 px-3 py-1 text-xs font-medium text-red-700">
+                          Sin stock
+                        </span>
+                      ) : (
+                        <span className="tabular-nums">{plantStock(p)}</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      <StatusToggle
+                        id={p.id}
+                        name={p.name}
+                        available={p.available}
+                        stock={plantStock(p)}
+                      />
+                    </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-2">
                         <Link href={`/admin/${p.id}/editar`} aria-label={`Editar ${p.name}`} className="btn-secondary px-3">

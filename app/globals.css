@@ -4,45 +4,62 @@
 @tailwind utilities;
 
 @layer base {
+  html {
+    scroll-behavior: smooth;
+  }
   body {
-    @apply bg-brand-cream text-brand-dark antialiased;
+    @apply bg-brand-cream text-brand-ink antialiased;
+  }
+  ::selection {
+    @apply bg-brand-sage/50 text-brand-ink;
+  }
+  /* Ocultar la "X" nativa del input search: usamos nuestro propio botón. */
+  input[type='search']::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+    appearance: none;
   }
 }
 
 @layer components {
   .focus-ring {
-    @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-2;
+    @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary focus-visible:ring-offset-2 focus-visible:ring-offset-brand-cream;
   }
   .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 focus-ring;
+    @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold tracking-wide transition duration-200 disabled:cursor-not-allowed disabled:opacity-60 focus-ring;
   }
   .btn-primary {
-    @apply btn bg-brand-primary text-white hover:bg-brand-dark;
+    @apply btn bg-brand-primary text-white shadow-sm hover:bg-brand-dark hover:shadow-md;
   }
   .btn-secondary {
-    @apply btn bg-white text-brand-dark ring-1 ring-brand-wood hover:bg-brand-cream;
+    @apply btn bg-white/80 text-brand-ink ring-1 ring-brand-olive/20 hover:bg-white hover:ring-brand-olive/35;
   }
   .btn-danger {
     @apply btn bg-red-700 text-white hover:bg-red-800;
   }
+  .btn-cart {
+    @apply btn bg-brand-ink text-brand-cream hover:bg-brand-olive;
+  }
   .input {
-    @apply block w-full rounded-xl border-brand-wood bg-white text-brand-dark shadow-sm focus:border-brand-primary focus:ring-brand-primary;
+    @apply block w-full rounded-2xl border-brand-wood/70 bg-white/90 text-brand-ink shadow-sm placeholder:text-brand-dark/35 focus:border-brand-primary focus:ring-brand-primary;
+  }
+  .eyebrow {
+    @apply text-[11px] font-semibold uppercase tracking-[0.26em] text-brand-brown/75;
   }
 }
 
 /* Descripciones con formato (editor + vista pública). Sin plugin typography. */
 @layer components {
   .rich-text {
-    @apply text-base leading-relaxed text-brand-dark/90;
+    @apply text-base leading-relaxed text-brand-dark/85;
   }
   .rich-text > * + * {
     @apply mt-3;
   }
   .rich-text h2 {
-    @apply font-display text-2xl font-semibold text-brand-dark;
+    @apply font-display text-2xl font-semibold text-brand-ink;
   }
   .rich-text h3 {
-    @apply font-display text-xl font-semibold text-brand-dark;
+    @apply font-display text-xl font-semibold text-brand-ink;
   }
   .rich-text ul {
     @apply list-disc pl-6;
@@ -55,5 +72,16 @@
   }
   .rich-text strong {
     @apply font-semibold;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
   }
 }

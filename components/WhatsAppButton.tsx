@@ -4,16 +4,23 @@ import type { Plant } from '@/lib/types'
 import { buildWhatsAppUrl, currentPrice, formatPrice } from '@/lib/utils'
 
 /** Server Component: no debe llevar manejadores de eventos. */
-export default function WhatsAppButton({ plant }: { plant: Plant }) {
+export default function WhatsAppButton({
+  plant,
+  compact = false,
+}: {
+  plant: Plant
+  compact?: boolean
+}) {
   if (plant.available) {
     return (
       <a
         href={buildWhatsAppUrl(plant.name, formatPrice(currentPrice(plant)))}
         target="_blank"
         rel="noopener noreferrer"
-        className="btn-primary w-full"
+        className={compact ? 'btn-secondary w-full text-xs' : 'btn-primary w-full'}
       >
-        <MessageCircle className="h-4 w-4" aria-hidden="true" /> Comprar por WhatsApp
+        <MessageCircle className="h-4 w-4" aria-hidden="true" />
+        {compact ? 'WhatsApp' : 'Comprar por WhatsApp'}
       </a>
     )
   }
@@ -27,7 +34,8 @@ export default function WhatsAppButton({ plant }: { plant: Plant }) {
         title="Producto agotado"
         className="btn w-full cursor-not-allowed bg-gray-200 text-gray-600"
       >
-        <MessageCircle className="h-4 w-4" aria-hidden="true" /> Comprar por WhatsApp
+        <MessageCircle className="h-4 w-4" aria-hidden="true" />
+        {compact ? 'WhatsApp' : 'Comprar por WhatsApp'}
       </button>
       <span
         role="tooltip"
@@ -35,7 +43,7 @@ export default function WhatsAppButton({ plant }: { plant: Plant }) {
       >
         Producto agotado
       </span>
-      <p className="mt-1 text-center text-xs text-red-800">Sin stock por ahora</p>
+      {!compact && <p className="mt-1 text-center text-xs text-red-800">Sin stock por ahora</p>}
     </div>
   )
 }

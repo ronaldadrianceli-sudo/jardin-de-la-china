@@ -1,36 +1,44 @@
 // components/CategoryFilter.tsx
-import Link from 'next/link'
-import { CATEGORIES, CATEGORY_LABELS } from '@/lib/constants'
-import type { Category } from '@/lib/types'
+'use client'
 
-export default function CategoryFilter({ active }: { active?: Category }) {
-  const items: { href: string; label: string; isActive: boolean }[] = [
-    { href: '/', label: 'Todas', isActive: !active },
-    ...CATEGORIES.map((c) => ({
-      href: `/?categoria=${c}`,
-      label: CATEGORY_LABELS[c],
-      isActive: active === c,
-    })),
+import type { Category, PlantCategory } from '@/lib/types'
+
+export default function CategoryFilter({
+  categories,
+  active,
+  onChange,
+}: {
+  categories: PlantCategory[]
+  active?: Category
+  onChange: (category?: Category) => void
+}) {
+  const items: { value?: Category; label: string }[] = [
+    { value: undefined, label: 'Todas' },
+    ...categories.map((category) => ({ value: category.slug, label: category.label })),
   ]
 
   return (
     <nav aria-label="Filtrar por categoría">
       <ul className="flex flex-wrap gap-2">
-        {items.map((item) => (
-          <li key={item.href}>
-            <Link
-              href={item.href}
-              aria-current={item.isActive ? 'page' : undefined}
-              className={`inline-flex rounded-full px-4 py-2 text-sm font-medium transition focus-ring ${
-                item.isActive
-                  ? 'bg-brand-primary text-white'
-                  : 'bg-white text-brand-dark ring-1 ring-brand-wood hover:bg-brand-wood/30'
-              }`}
-            >
-              {item.label}
-            </Link>
-          </li>
-        ))}
+        {items.map((item) => {
+          const isActive = active === item.value
+          return (
+            <li key={item.value ?? 'todas'}>
+              <button
+                type="button"
+                onClick={() => onChange(item.value)}
+                aria-pressed={isActive}
+                className={`inline-flex rounded-full px-4 py-2 text-sm font-medium transition focus-ring ${
+                  isActive
+                    ? 'bg-brand-olive text-brand-cream shadow-sm'
+                    : 'bg-white/70 text-brand-ink ring-1 ring-brand-olive/15 hover:bg-white hover:ring-brand-olive/30'
+                }`}
+              >
+                {item.label}
+              </button>
+            </li>
+          )
+        })}
       </ul>
     </nav>
   )

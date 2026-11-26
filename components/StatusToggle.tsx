@@ -5,7 +5,18 @@ import { useEffect, useState } from 'react'
 import { toggleAvailable } from '@/lib/actions/plants'
 import Spinner from '@/components/Spinner'
 
-export default function StatusToggle({ id, name, available }: { id: string; name: string; available: boolean }) {
+export default function StatusToggle({
+  id,
+  name,
+  available,
+  stock,
+}: {
+  id: string
+  name: string
+  available: boolean
+  stock?: number
+}) {
+  const noStock = typeof stock === 'number' && stock <= 0
   const [checked, setChecked] = useState(available)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -34,7 +45,7 @@ export default function StatusToggle({ id, name, available }: { id: string; name
           role="switch"
           aria-checked={checked}
           aria-label={`Disponibilidad de ${name}`}
-          disabled={pending}
+          disabled={pending || (noStock && !checked)}
           onClick={onClick}
           className={`relative inline-flex h-6 w-11 items-center rounded-full transition disabled:opacity-60 focus-ring ${
             checked ? 'bg-brand-primary' : 'bg-gray-300'
@@ -42,7 +53,7 @@ export default function StatusToggle({ id, name, available }: { id: string; name
         >
           <span className={`inline-block h-5 w-5 rounded-full bg-white shadow transition ${checked ? 'translate-x-5' : 'translate-x-0.5'}`} />
         </button>
-        <span className="text-xs">{checked ? 'Disponible' : 'Agotado'}</span>
+        <span className="text-xs">{checked ? 'Disponible' : noStock ? 'Sin stock' : 'Agotado'}</span>
         {pending && <Spinner />}
       </div>
       {error && <p role="alert" className="text-xs text-red-700">{error}</p>}

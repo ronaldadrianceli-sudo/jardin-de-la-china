@@ -20,6 +20,26 @@ export function whatsappNumber(): string {
   return (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? '').replace(/\D/g, '')
 }
 
+/**
+ * Stock seguro para la UI. Si la migración 006 aún no está aplicada, `stock`
+ * llega como undefined y se asume 1 unidad para no romper el catálogo.
+ */
+export function plantStock(plant: { stock?: number | null }): number {
+  const value = plant.stock
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 1
+  return Math.max(0, Math.floor(value))
+}
+
+/** Número de pedido con 3 dígitos: 1 -> "001", 12 -> "012". */
+export function orderNumber(id: number): string {
+  return String(Math.max(0, Math.floor(id))).padStart(3, '0')
+}
+
+/** Precio con dos decimales para el mensaje de WhatsApp: "$25.00". */
+export function formatOrderPrice(value: number): string {
+  return `$${value.toFixed(2)}`
+}
+
 export function buildWhatsAppUrl(plantName: string, formattedPrice: string): string {
   const text = `Hola El Jardín de la China, me interesa comprar la planta ${plantName} que cuesta ${formattedPrice}. ¿Tienen disponibilidad?`
   return `https://wa.me/${whatsappNumber()}?text=${encodeURIComponent(text)}`

@@ -2,19 +2,19 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, Boxes, Droplets, PackageX, Sun, Truck } from 'lucide-react'
 import { z } from 'zod'
+import AddToCartButton from '@/components/cart/AddToCartButton'
 import PlantGallery from '@/components/PlantGallery'
 import PriceBlock from '@/components/PriceBlock'
 import RichText from '@/components/RichText'
 import SiteFooter from '@/components/SiteFooter'
 import SiteHeader from '@/components/SiteHeader'
 import WhatsAppButton from '@/components/WhatsAppButton'
-import { CATEGORY_LABELS } from '@/lib/constants'
-import { getPlant } from '@/lib/data'
+import { getCategories, getPlant } from '@/lib/data'
 import { htmlToText } from '@/lib/richtext'
 import type { Plant } from '@/lib/types'
-import { hasOffer } from '@/lib/utils'
+import { hasOffer, plantStock } from '@/lib/utils'
 
 const idSchema = z.string().uuid()
 
@@ -51,43 +51,128 @@ export async function generateMetadata({ params }: { params: { id: string } }): 
 }
 
 export default async function PlantDetailPage({ params }: { params: { id: string } }) {
-  const plant = await loadPlant(params.id)
+  const [plant, categories] = await Promise.all([loadPlant(params.id), getCategories()])
   if (!plant) notFound()
+
+  const categoryLabel =
+    categories.find((category) => category.slug === plant.category)?.label ?? plant.category
+  const stock = plantStock(plant)
+  const available = plant.available && stock > 0
 
   return (
     <>
       <SiteHeader />
-      <main className="mx-auto max-w-5xl px-4 py-8">
-        <Link href="/" className="mb-6 inline-flex items-center gap-2 rounded text-sm font-medium text-brand-primary hover:underline focus-ring">
+      <main className="mx-auto max-w-6xl px-4 pb-16 pt-8 sm:px-6 sm:pt-10">
+        <Link
+          href="/#catalogo"
+          className="mb-8 inline-flex items-center gap-2 rounded-full text-sm font-medium text-brand-brown transition hover:text-brand-olive focus-ring"
+        >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Volver al catálogo
         </Link>
 
-        <div className="grid gap-8 md:grid-cols-2">
+        <div className="grid gap-10 lg:grid-cols-[1.02fr_0.98fr] lg:gap-14">
           <PlantGallery images={plant.image_urls} alt={plant.name} />
 
-          <div className="flex flex-col gap-4">
-            <div className="flex flex-wrap items-center gap-2">
-              <span
-                className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                  plant.available ? 'bg-green-100 text-green-900' : 'bg-red-100 text-red-800'
-                }`}
-              >
-                {plant.available ? 'Disponible' : 'Agotado'}
-              </span>
-              {hasOffer(plant) && (
-                <span className="rounded-full bg-red-700 px-3 py-1 text-xs font-bold text-white">¡Oferta!</span>
-              )}
-              <span className="text-xs text-brand-dark/70">{CATEGORY_LABELS[plant.category]}</span>
-            </div>
+          <div className="flex flex-col gap-6">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                {available ? (
+                  <span className="rounded-full bg-brand-sage/25 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-brand-olive">
+                    Disponible
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-ink/85 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-brand-cream">
+                    <PackageX className="h-3 w-3" aria-hidden="true" /> Agotado
+                  </span>
+                )}
+                {hasOffer(plant) && available && (
+                  <span className="rounded-full bg-brand-terracotta px-3 py-1 text-[10px] font-bold uppercase tracking-[0.18em] text-white">
+                    Oferta
+                  </span>
+                )}
+                <span className="text-[10px] font-semibold uppercase tracking-[0.22em] text-brand-brown/65">
+                  {categoryLabel}
+                </span>
+              </div>
 
-            <h1 className="font-display text-3xl font-semibold text-brand-dark">{plant.name}</h1>
+              <h1 className="mt-4 font-display text-4xl font-semibold leading-[1.05] text-brand-ink sm:text-5xl">
+                {plant.name}
+              </h1>
+              {plant.nombre_cientifico && (
+                <p className="mt-2 text-sm italic text-brand-dark/55">{plant.nombre_cientifico}</p>
+              )}
+            </div>
 
             <PriceBlock plant={plant} size="lg" />
 
+            <div
+              className={`rounded-2xl p-4 ring-1 ${
+                available
+                  ? 'bg-brand-sage/15 ring-brand-olive/15'
+                  : 'bg-red-50 ring-red-200'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                {available ? (
+                  <Boxes className="h-5 w-5 shrink-0 text-brand-olive" aria-hidden="true" />
+                ) : (
+                  <PackageX className="h-5 w-5 shrink-0 text-red-700" aria-hidden="true" />
+                )}
+                <p className="font-semibold text-brand-ink">
+                  {available
+                    ? `Quedan ${stock} ${stock === 1 ? 'unidad disponible' : 'unidades disponibles'}`
+                    : 'Agotado por ahora'}
+                </p>
+              </div>
+              {available && stock <= 3 && (
+                <p className="mt-1 pl-7 text-xs text-brand-brown">
+                  Últimas unidades: asegura la tuya antes de que se agoten.
+                </p>
+              )}
+              {!available && (
+                <p className="mt-1 pl-7 text-xs text-red-800">
+                  Escríbenos por WhatsApp para avisarte cuando vuelva a estar disponible.
+                </p>
+              )}
+            </div>
+
             {plant.description && <RichText html={plant.description} />}
 
-            <div className="mt-2 max-w-sm">
+            {(plant.luz || plant.riego || plant.disponibilidad) && (
+              <dl className="grid gap-3 sm:grid-cols-2">
+                {plant.luz && (
+                  <div className="rounded-2xl bg-white/70 p-4 ring-1 ring-brand-olive/10">
+                    <dt className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-brand-brown/70">
+                      <Sun className="h-4 w-4 text-brand-olive" aria-hidden="true" /> Luz
+                    </dt>
+                    <dd className="mt-1 text-sm text-brand-dark/80">{plant.luz}</dd>
+                  </div>
+                )}
+                {plant.riego && (
+                  <div className="rounded-2xl bg-white/70 p-4 ring-1 ring-brand-olive/10">
+                    <dt className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-brand-brown/70">
+                      <Droplets className="h-4 w-4 text-brand-olive" aria-hidden="true" /> Riego
+                    </dt>
+                    <dd className="mt-1 text-sm text-brand-dark/80">{plant.riego}</dd>
+                  </div>
+                )}
+                {plant.disponibilidad && (
+                  <div className="rounded-2xl bg-white/70 p-4 ring-1 ring-brand-olive/10 sm:col-span-2">
+                    <dt className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-brand-brown/70">
+                      <Truck className="h-4 w-4 text-brand-olive" aria-hidden="true" /> Entrega
+                    </dt>
+                    <dd className="mt-1 text-sm text-brand-dark/80">{plant.disponibilidad}</dd>
+                  </div>
+                )}
+              </dl>
+            )}
+
+            <div className="mt-1 flex max-w-md flex-col gap-2">
+              <AddToCartButton plant={plant} />
               <WhatsAppButton plant={plant} />
+              <p className="text-center text-xs text-brand-dark/50">
+                Coordinamos pago y envío por WhatsApp.
+              </p>
             </div>
           </div>
         </div>

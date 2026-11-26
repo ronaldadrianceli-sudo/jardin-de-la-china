@@ -24,7 +24,7 @@ export default function SiteLogo({
     return (
       <span
         aria-hidden="true"
-        className={`${box} flex shrink-0 items-center justify-center rounded-full bg-brand-primary text-white ring-2 ring-brand-wood`}
+        className={`${box} flex shrink-0 items-center justify-center rounded-full bg-brand-primary text-white ring-2 ring-brand-wood/70`}
       >
         <Sprout className="h-1/2 w-1/2" />
       </span>
@@ -38,7 +38,7 @@ export default function SiteLogo({
       width={px}
       height={px}
       priority={priority}
-      className={`${box} aspect-square shrink-0 rounded-full bg-white object-cover ring-2 ring-brand-wood`}
+      className={`${box} aspect-square shrink-0 rounded-full bg-white object-cover ring-2 ring-brand-wood/70`}
     />
   )
 }

@@ -2,6 +2,7 @@
 'use server'
 
 import { revalidatePath, revalidateTag } from 'next/cache'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
 import { getAuthed } from '@/lib/auth'
 import { BUCKET, VIDEO_PREFIX } from '@/lib/constants'
@@ -31,11 +32,6 @@ function pathsFromUrls(urls: string[]): string[] {
   return urls.map(storagePathFromUrl).filter((p): p is string => p !== null)
 }
 
-function isOwnVideoUrl(url: string): boolean {
-  const base = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? '').replace(/\/+$/, '')
-  return base !== '' && url.startsWith(`${base}/storage/v1/object/public/${BUCKET}/${VIDEO_PREFIX}`)
-}
-
 function videoPathFromUrl(url: string | null): string | null {
   const path = storagePathFromUrl(url)
   return path !== null && path.startsWith(VIDEO_PREFIX) ? path : null
@@ -49,6 +45,14 @@ function mediaPaths(imageUrls: string[] | null, videoUrl: string | null): string
   return paths
 }
 
+/** La categoría debe existir en la tabla dinámica antes de guardar la planta. */
+async function categoryExists(supabase: SupabaseClient, slug: string): Promise<boolean> {
+  const { data, error } = await supabase.from('categories').select('slug').eq('slug', slug).maybeSingle()
+  return !error && Boolean(data)
+}
+
+const CATEGORY_GONE = 'La categoría seleccionada ya no existe. Actualiza la página e inténtalo de nuevo.'
+
 export async function createPlant(input: PlantPayload): Promise<ActionResult> {
   const auth = await getAuthed()
   if (!auth) return NO_SESSION
@@ -57,9 +61,7 @@ export async function createPlant(input: PlantPayload): Promise<ActionResult> {
   const parsed = plantPayloadSchema.safeParse(input)
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Datos inválidos.' }
   if (!parsed.data.image_urls.every(isOwnImageUrl)) return { ok: false, error: 'Alguna imagen no es válida.' }
-  if (parsed.data.video_url !== null && !isOwnVideoUrl(parsed.data.video_url)) {
-    return { ok: false, error: 'El video no es válido.' }
-  }
+  if (!(await categoryExists(supabase, parsed.data.category))) return { ok: false, error: CATEGORY_GONE }
 
   const { error: insertError } = await supabase.from('plants').insert({
     name: parsed.data.name,
@@ -68,16 +70,17 @@ export async function createPlant(input: PlantPayload): Promise<ActionResult> {
     category: parsed.data.category,
     price: parsed.data.price,
     precio_oferta: parsed.data.precio_oferta,
-    available: parsed.data.available,
+    // Sin unidades no se puede vender, aunque el interruptor haya quedado activo.
+    available: parsed.data.stock > 0 ? parsed.data.available : false,
+    stock: parsed.data.stock,
     luz: parsed.data.luz,
     riego: parsed.data.riego,
     disponibilidad: parsed.data.disponibilidad,
-    video_url: parsed.data.video_url,
     image_urls: parsed.data.image_urls,
   })
 
   if (insertError) {
-    const paths = mediaPaths(parsed.data.image_urls, parsed.data.video_url)
+    const paths = pathsFromUrls(parsed.data.image_urls)
     if (paths.length > 0) await supabase.storage.from(BUCKET).remove(paths) // best-effort
     return { ok: false, error: 'No se pudo guardar la planta.' }
   }
@@ -96,21 +99,16 @@ export async function updatePlant(id: string, input: PlantPayload): Promise<Acti
   const parsed = plantPayloadSchema.safeParse(input)
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Datos inválidos.' }
   if (!parsed.data.image_urls.every(isOwnImageUrl)) return { ok: false, error: 'Alguna imagen no es válida.' }
-  if (parsed.data.video_url !== null && !isOwnVideoUrl(parsed.data.video_url)) {
-    return { ok: false, error: 'El video no es válido.' }
-  }
+  if (!(await categoryExists(supabase, parsed.data.category))) return { ok: false, error: CATEGORY_GONE }
 
   const { data: existing, error: fetchError } = await supabase
     .from('plants')
-    .select('image_urls, video_url')
+    .select('image_urls')
     .eq('id', id)
     .maybeSingle()
   if (fetchError || !existing) return { ok: false, error: 'No se encontró la planta.' }
 
-  const existingMedia = existing as { image_urls: string[] | null; video_url: string | null }
-  const oldUrls = existingMedia.image_urls ?? []
-  const oldVideoPath = videoPathFromUrl(existingMedia.video_url)
-  const newVideoPath = videoPathFromUrl(parsed.data.video_url)
+  const oldUrls = (existing as { image_urls: string[] | null }).image_urls ?? []
 
   const finalUrls = parsed.data.image_urls
   const addedUrls = finalUrls.filter((u) => !oldUrls.includes(u))
@@ -125,11 +123,11 @@ export async function updatePlant(id: string, input: PlantPayload): Promise<Acti
       category: parsed.data.category,
       price: parsed.data.price,
       precio_oferta: parsed.data.precio_oferta,
-      available: parsed.data.available,
+      available: parsed.data.stock > 0 ? parsed.data.available : false,
+      stock: parsed.data.stock,
       luz: parsed.data.luz,
       riego: parsed.data.riego,
       disponibilidad: parsed.data.disponibilidad,
-      video_url: parsed.data.video_url,
       image_urls: finalUrls,
     })
     .eq('id', id)
@@ -137,15 +135,11 @@ export async function updatePlant(id: string, input: PlantPayload): Promise<Acti
 
   if (updateError || !updated || updated.length === 0) {
     const cleanup = pathsFromUrls(addedUrls)
-    if (newVideoPath !== null && newVideoPath !== oldVideoPath) cleanup.push(newVideoPath)
     if (cleanup.length > 0) await supabase.storage.from(BUCKET).remove(cleanup) // best-effort
     return { ok: false, error: 'No se pudo actualizar la planta.' }
   }
 
   if (removedUrls.length > 0) await supabase.storage.from(BUCKET).remove(pathsFromUrls(removedUrls)) // best-effort
-  if (oldVideoPath !== null && oldVideoPath !== newVideoPath) {
-    await supabase.storage.from(BUCKET).remove([oldVideoPath]) // best-effort
-  }
 
   revalidateAll()
   return { ok: true }
@@ -155,6 +149,20 @@ export async function toggleAvailable(id: string, available: boolean): Promise<A
   const auth = await getAuthed()
   if (!auth) return NO_SESSION
   if (!idSchema.safeParse(id).success) return { ok: false, error: 'Identificador inválido.' }
+
+  if (available) {
+    const { data: current, error: fetchError } = await auth.supabase
+      .from('plants')
+      .select('*')
+      .eq('id', id)
+      .maybeSingle()
+    if (fetchError || !current) return { ok: false, error: 'No se encontró la planta.' }
+
+    const stock = (current as { stock?: number }).stock
+    if (typeof stock === 'number' && stock <= 0) {
+      return { ok: false, error: 'Agrega stock antes de marcar la planta como disponible.' }
+    }
+  }
 
   const { data, error } = await auth.supabase.from('plants').update({ available }).eq('id', id).select('id')
   if (error || !data || data.length === 0) return { ok: false, error: 'No se pudo cambiar el estado.' }

@@ -8,25 +8,15 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { ArrowLeft, ArrowRight, ImagePlus, Video, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ImagePlus, X } from 'lucide-react'
 import { createPlant, updatePlant } from '@/lib/actions/plants'
-import {
-  ALLOWED_VIDEO_MIME,
-  BUCKET,
-  CATEGORIES,
-  CATEGORY_LABELS,
-  MAX_IMAGES,
-  MAX_VIDEO_BYTES,
-  MIME_EXT,
-  VIDEO_EXT,
-  VIDEO_PREFIX,
-} from '@/lib/constants'
+import { BUCKET, MAX_IMAGE_BYTES, MAX_IMAGES, MIME_EXT } from '@/lib/constants'
 import { optimizeImage } from '@/lib/image-compress'
 import { plainToHtml } from '@/lib/richtext'
 import { createClient } from '@/lib/supabase/client'
-import type { Plant } from '@/lib/types'
+import type { Plant, PlantCategory } from '@/lib/types'
 import { slugify } from '@/lib/utils'
-import { plantSchema, validateImage, validateVideo, type PlantInput } from '@/lib/validation'
+import { plantSchema, validateImage, type PlantInput } from '@/lib/validation'
 import Spinner from '@/components/Spinner'
 
 // El editor (Tiptap) se descarga sólo en esta pantalla y sólo en el navegador.
@@ -38,8 +28,6 @@ const RichTextEditor = dynamic(() => import('@/components/RichTextEditor'), {
 type Item =
   | { id: string; kind: 'existing'; url: string }
   | { id: string; kind: 'new'; file: File; preview: string }
-
-type VideoItem = { kind: 'existing'; url: string } | { kind: 'new'; file: File; preview: string }
 
 function parseOptionalNumber(value: unknown): number | null {
   if (value === '' || value === null || value === undefined) return null
@@ -54,20 +42,16 @@ function parseOptionalText(value: unknown): string | null {
   return trimmed === '' ? null : trimmed
 }
 
-const MAX_VIDEO_MB = Math.round(MAX_VIDEO_BYTES / (1024 * 1024))
+const MAX_IMAGE_MB = Math.round((MAX_IMAGE_BYTES / (1024 * 1024)) * 10) / 10
 
-export default function PlantForm({ plant }: { plant?: Plant }) {
+export default function PlantForm({ plant, categories }: { plant?: Plant; categories: PlantCategory[] }) {
   const router = useRouter()
   const isEdit = Boolean(plant)
 
   const [items, setItems] = useState<Item[]>(() =>
     (plant?.image_urls ?? []).map((url) => ({ id: url, kind: 'existing' as const, url }))
   )
-  const [video, setVideo] = useState<VideoItem | null>(() =>
-    plant?.video_url ? { kind: 'existing', url: plant.video_url } : null
-  )
   const [imageError, setImageError] = useState<string | null>(null)
-  const [videoError, setVideoError] = useState<string | null>(null)
   const [serverError, setServerError] = useState<string | null>(null)
 
   const {
@@ -81,10 +65,11 @@ export default function PlantForm({ plant }: { plant?: Plant }) {
       name: plant?.name ?? '',
       nombre_cientifico: plant?.nombre_cientifico ?? null,
       description: plainToHtml(plant?.description ?? ''),
-      category: plant?.category ?? 'palmas',
+      category: plant?.category ?? categories[0]?.slug ?? '',
       price: plant?.price,
       precio_oferta: plant?.precio_oferta ?? null,
       available: plant?.available ?? true,
+      stock: plant?.stock ?? 1,
       luz: plant?.luz ?? null,
       riego: plant?.riego ?? null,
       disponibilidad: plant?.disponibilidad ?? null,
@@ -134,28 +119,6 @@ export default function PlantForm({ plant }: { plant?: Plant }) {
     })
   }
 
-  function onVideoChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0] ?? null
-    e.target.value = '' // permite volver a elegir el mismo archivo
-    setVideoError(null)
-    if (!file) return
-
-    const err = validateVideo(file)
-    if (err) {
-      setVideoError(`${file.name}: ${err}`)
-      return
-    }
-
-    if (video?.kind === 'new') URL.revokeObjectURL(video.preview)
-    setVideo({ kind: 'new', file, preview: URL.createObjectURL(file) })
-  }
-
-  function removeVideo() {
-    if (video?.kind === 'new') URL.revokeObjectURL(video.preview)
-    setVideo(null)
-    setVideoError(null)
-  }
-
   async function onSubmit(values: PlantInput) {
     setServerError(null)
     if (items.length === 0) {
@@ -163,7 +126,6 @@ export default function PlantForm({ plant }: { plant?: Plant }) {
       return
     }
     setImageError(null)
-    setVideoError(null)
 
     const supabase = createClient()
     const uploadedPaths: string[] = []
@@ -194,21 +156,7 @@ export default function PlantForm({ plant }: { plant?: Plant }) {
         urls.push(supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl)
       }
 
-      let videoUrl: string | null = null
-      if (video?.kind === 'existing') {
-        videoUrl = video.url
-      } else if (video?.kind === 'new') {
-        const ext = VIDEO_EXT[video.file.type] ?? 'mp4'
-        const path = `${VIDEO_PREFIX}${crypto.randomUUID()}-${slugify(values.name)}.${ext}`
-        const { error } = await supabase.storage
-          .from(BUCKET)
-          .upload(path, video.file, { contentType: video.file.type, upsert: false, cacheControl: '31536000' })
-        if (error) throw new Error('No se pudo subir el video. Intenta de nuevo.')
-        uploadedPaths.push(path)
-        videoUrl = supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl
-      }
-
-      const payload = { ...values, image_urls: urls, video_url: videoUrl }
+      const payload = { ...values, image_urls: urls }
       const res = plant ? await updatePlant(plant.id, payload) : await createPlant(payload)
       if (!res.ok) {
         await cleanupUploads()
@@ -219,7 +167,6 @@ export default function PlantForm({ plant }: { plant?: Plant }) {
       items.forEach((item) => {
         if (item.kind === 'new') URL.revokeObjectURL(item.preview)
       })
-      if (video?.kind === 'new') URL.revokeObjectURL(video.preview)
       router.push('/admin')
       router.refresh()
     } catch (err) {
@@ -276,8 +223,12 @@ export default function PlantForm({ plant }: { plant?: Plant }) {
       <div>
         <label htmlFor="category" className="mb-1 block text-sm font-medium">Categoría</label>
         <select id="category" className="input" {...register('category')}>
-          {CATEGORIES.map((c) => (
-            <option key={c} value={c}>{CATEGORY_LABELS[c]}</option>
+          {/* Categorías leídas de la base de datos (tabla `categories`). */}
+          {plant && !categories.some((c) => c.slug === plant.category) && (
+            <option value={plant.category}>{plant.category}</option>
+          )}
+          {categories.map((c) => (
+            <option key={c.slug} value={c.slug}>{c.label}</option>
           ))}
         </select>
         {errors.category && <p role="alert" className="mt-1 text-sm text-red-700">{errors.category.message}</p>}
@@ -366,11 +317,37 @@ export default function PlantForm({ plant }: { plant?: Plant }) {
         </div>
       </div>
 
-      <label className="flex cursor-pointer items-center gap-3">
-        <input type="checkbox" role="switch" className="peer sr-only" {...register('available')} />
-        <span className="relative h-6 w-11 rounded-full bg-gray-300 transition peer-checked:bg-brand-primary peer-focus-visible:ring-2 peer-focus-visible:ring-brand-primary peer-focus-visible:ring-offset-2 after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:transition after:content-[''] peer-checked:after:translate-x-5" />
-        <span className="text-sm font-medium">Disponible para la venta</span>
-      </label>
+      <div className="grid gap-5 sm:grid-cols-2">
+        <div>
+          <label htmlFor="stock" className="mb-1 block text-sm font-medium">
+            Stock (unidades)
+          </label>
+          <input
+            id="stock"
+            type="number"
+            min="0"
+            step="1"
+            inputMode="numeric"
+            className="input text-center"
+            aria-invalid={!!errors.stock}
+            aria-describedby="stock-ayuda"
+            {...register('stock', { valueAsNumber: true })}
+          />
+          <p id="stock-ayuda" className="mt-1 text-xs text-brand-dark/70">
+            Si llega a 0, la planta se marca como agotada automáticamente.
+          </p>
+          {errors.stock && (
+            <p role="alert" className="mt-1 text-sm text-red-700">{errors.stock.message}</p>
+          )}
+        </div>
+        <div className="flex items-start pt-1 sm:items-center sm:pt-0">
+          <label className="flex cursor-pointer items-center gap-3">
+            <input type="checkbox" role="switch" className="peer sr-only" {...register('available')} />
+            <span className="relative h-6 w-11 rounded-full bg-gray-300 transition peer-checked:bg-brand-primary peer-focus-visible:ring-2 peer-focus-visible:ring-brand-primary peer-focus-visible:ring-offset-2 after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:transition after:content-[''] peer-checked:after:translate-x-5" />
+            <span className="text-sm font-medium">Disponible para la venta</span>
+          </label>
+        </div>
+      </div>
 
       <div>
         <label htmlFor="images" className="mb-1 block text-sm font-medium">
@@ -443,48 +420,9 @@ export default function PlantForm({ plant }: { plant?: Plant }) {
           />
         </div>
         <p className="mt-1 text-xs text-brand-dark/70">
-          Puedes elegir varias a la vez. JPG, PNG o WebP, máximo 5 MB cada una. Recomendado vertical 4:5.
+          Puedes elegir varias a la vez. JPG, PNG o WebP, máximo {MAX_IMAGE_MB} MB cada una. Recomendado vertical 4:5.
         </p>
         {imageError && <p role="alert" className="mt-1 text-sm text-red-700">{imageError}</p>}
-      </div>
-
-      <div>
-        <label htmlFor="video" className="mb-1 block text-sm font-medium">Video del producto (opcional)</label>
-
-        {video && (
-          <div className="mb-3 max-w-md overflow-hidden rounded-xl bg-black ring-1 ring-brand-wood/50">
-            <video
-              key={video.kind === 'existing' ? video.url : video.preview}
-              src={video.kind === 'existing' ? video.url : video.preview}
-              controls
-              playsInline
-              preload="metadata"
-              className="aspect-video w-full"
-            />
-          </div>
-        )}
-
-        <div className="flex flex-wrap items-center gap-3">
-          <Video className="h-6 w-6 shrink-0 text-brand-brown/60" aria-hidden="true" />
-          <input
-            id="video"
-            type="file"
-            accept={ALLOWED_VIDEO_MIME.join(',')}
-            onChange={onVideoChange}
-            disabled={isSubmitting}
-            aria-describedby="video-ayuda"
-            className="block w-full text-sm file:mr-3 file:rounded-xl file:border-0 file:bg-brand-primary file:px-4 file:py-2 file:text-sm file:font-semibold file:text-white hover:file:bg-brand-dark sm:w-auto"
-          />
-          {video && (
-            <button type="button" onClick={removeVideo} disabled={isSubmitting} className="btn-secondary px-3 py-2">
-              <X className="h-4 w-4" aria-hidden="true" /> Quitar video
-            </button>
-          )}
-        </div>
-        <p id="video-ayuda" className="mt-1 text-xs text-brand-dark/70">
-          MP4 o WebM, máximo {MAX_VIDEO_MB} MB. Recomendado: video corto (10–30 s), horizontal y en 1080p.
-        </p>
-        {videoError && <p role="alert" className="mt-1 text-sm text-red-700">{videoError}</p>}
       </div>
 
       {serverError && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{serverError}</p>}
